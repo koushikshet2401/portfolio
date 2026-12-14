@@ -1,6 +1,13 @@
 import axios from 'axios'
 
-const CONFIGURED_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
+function normalizeApiUrl(url) {
+  const trimmed = (url || '').trim().replace(/\/+$/, '')
+  if (!trimmed) return 'http://localhost:5000/api'
+  if (trimmed === '/api-proxy' || trimmed.endsWith('/api')) return trimmed
+  return `${trimmed}/api`
+}
+
+const CONFIGURED_API_URL = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL)
 
 export function resolveApiUrl() {
   if (typeof window !== 'undefined') {
