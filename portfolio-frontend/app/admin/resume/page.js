@@ -147,8 +147,10 @@ export default function AdminResumePage() {
 
   return (
     <div className="admin-profile">
-      <div className="page-header">
-        <h1>Resume / CV Management</h1>
+      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
+        <h1 style={{ color: '#0f172a', fontSize: '1.85rem', fontWeight: 700, margin: 0 }}>
+          Resume / CV Management
+        </h1>
       </div>
 
       {status.text && (
@@ -163,8 +165,12 @@ export default function AdminResumePage() {
       <div className="profile-form">
         <div className="form-section">
           <h2>Upload Resume PDF</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '15px' }}>
-            Uploaded PDFs are saved to the backend <code>uploads/</code> folder and immediately linked to the &ldquo;Download Resume&rdquo; button on the portfolio.
+          <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '15px' }}>
+            Uploaded PDFs are saved to the backend{' '}
+            <code style={{ background: '#f1f5f9', color: '#0f172a', padding: '2px 6px', borderRadius: '4px' }}>
+              uploads/
+            </code>{' '}
+            folder and immediately linked to the &ldquo;Download Resume&rdquo; button on the portfolio.
           </p>
 
           <input
@@ -192,8 +198,8 @@ export default function AdminResumePage() {
               gap: '10px',
               padding: '36px 20px',
               borderRadius: '12px',
-              border: `2px dashed ${dragActive ? 'var(--primary)' : 'rgba(255,255,255,0.18)'}`,
-              background: dragActive ? 'rgba(204, 0, 30, 0.08)' : 'rgba(255,255,255,0.02)',
+              border: `2px dashed ${dragActive ? '#667eea' : '#cbd5e1'}`,
+              background: dragActive ? '#eef2ff' : '#f8fafc',
               cursor: uploading ? 'not-allowed' : 'pointer',
               textAlign: 'center',
               transition: 'all 0.2s ease'
@@ -201,12 +207,12 @@ export default function AdminResumePage() {
           >
             <i
               className={`fas ${uploading ? 'fa-spinner fa-spin' : 'fa-cloud-upload-alt'}`}
-              style={{ fontSize: '2rem', color: 'var(--primary)' }}
+              style={{ fontSize: '2rem', color: '#667eea' }}
             ></i>
-            <span style={{ fontWeight: 600, fontSize: '1rem' }}>
+            <span style={{ fontWeight: 600, fontSize: '1rem', color: '#1e293b' }}>
               {uploading ? 'Uploading resume PDF to server...' : 'Click or drag & drop your Resume PDF here'}
             </span>
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
               PDF only · Max 15MB · Saved to /uploads
             </span>
           </label>
@@ -214,7 +220,7 @@ export default function AdminResumePage() {
 
         <form onSubmit={handleSaveManualUrl} className="form-section">
           <h2>Resume URL / CDN Link</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '12px' }}>
+          <p style={{ color: '#64748b', fontSize: '0.88rem', marginBottom: '12px' }}>
             You can also paste an external URL (e.g., Cloudflare R2 / CDN link) or a relative path.
           </p>
           <div className="form-group">
@@ -225,7 +231,7 @@ export default function AdminResumePage() {
                 value={manualUrl}
                 onChange={(e) => setManualUrl(e.target.value)}
                 placeholder={DEFAULT_RESUME_PATH}
-                style={{ flex: 1, minWidth: '240px' }}
+                style={{ flex: 1, minWidth: '240px', color: '#0f172a', background: '#ffffff' }}
               />
               <button type="submit" className="btn btn-primary" disabled={saving || uploading}>
                 {saving ? 'Saving...' : 'Save URL'}
@@ -246,8 +252,12 @@ export default function AdminResumePage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '15px' }}>
             <div>
               <h2 style={{ marginBottom: '4px' }}>Current Live Resume</h2>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Source: <code>{effectiveUrl}</code> {!resumeUrl && '(using fallback)'}
+              <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                Source:{' '}
+                <code style={{ background: '#f1f5f9', color: '#0f172a', padding: '2px 6px', borderRadius: '4px' }}>
+                  {effectiveUrl}
+                </code>{' '}
+                {!resumeUrl && '(using fallback)'}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '10px' }}>
@@ -277,8 +287,8 @@ export default function AdminResumePage() {
               height: '520px',
               borderRadius: '10px',
               overflow: 'hidden',
-              border: '1px solid rgba(255,255,255,0.1)',
-              background: '#111'
+              border: '1px solid #e2e8f0',
+              background: '#f8fafc'
             }}
           >
             <iframe

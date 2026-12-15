@@ -88,7 +88,26 @@ export const messagesAPI = {
 export const profileAPI = {
   get: () => api.get('/profile'),
   update: (data) => api.put('/profile', data),
-  updateResume: (resumeUrl) => api.put('/profile/resume', { resumeUrl }),
+  updateResume: async (resumeUrl) => {
+    try {
+      return await api.put('/profile/resume', { resumeUrl })
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        const existingRes = await api.get('/profile')
+        const existing = existingRes.data?.data
+        const payload = existing
+          ? { ...existing, resumeUrl }
+          : {
+              name: 'Koushik D Shet',
+              title: 'Full-Stack Developer / Backend Engineer',
+              bio: 'I build AI-powered products, scalable backend systems, and real-time web experiences.',
+              resumeUrl,
+            }
+        return await api.put('/profile', payload)
+      }
+      throw error
+    }
+  },
 }
 
 // Visitors API
