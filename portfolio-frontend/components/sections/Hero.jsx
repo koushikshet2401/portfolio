@@ -1,8 +1,35 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import HeroScene3D from '../animations/HeroScene3D'
+import { profileAPI, resolveAssetUrl } from '@/lib/api'
+
+const FALLBACK_RESUME_URL = '/resume/Koushik_DS_CV.pdf'
 
 export default function Hero() {
+  const [resumeUrl, setResumeUrl] = useState(FALLBACK_RESUME_URL)
+
+  useEffect(() => {
+    let isMounted = true
+    profileAPI
+      .get()
+      .then((res) => {
+        if (!isMounted) return
+        const storedResume = res.data?.data?.resumeUrl
+        if (storedResume && storedResume.trim()) {
+          setResumeUrl(resolveAssetUrl(storedResume.trim()))
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          console.warn('Profile resume API notice (using fallback):', err.message)
+        }
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   const handleScrollToProjects = (e) => {
     e.preventDefault()
     if (typeof window !== 'undefined' && window.__goToPortfolioSection) {
@@ -44,7 +71,7 @@ export default function Hero() {
             <div className="hero-ctas">
               <a
                 className="btn-crimson"
-                href="/resume/Koushik_DS_CV.pdf"
+                href={resumeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >

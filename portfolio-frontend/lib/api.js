@@ -88,6 +88,7 @@ export const messagesAPI = {
 export const profileAPI = {
   get: () => api.get('/profile'),
   update: (data) => api.put('/profile', data),
+  updateResume: (resumeUrl) => api.put('/profile/resume', { resumeUrl }),
 }
 
 // Visitors API

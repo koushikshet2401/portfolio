@@ -26,6 +26,7 @@ export default function Sidebar() {
     { href: '/admin/projects', icon: 'fas fa-folder', label: 'Projects' },
     { href: '/admin/internships', icon: 'fas fa-briefcase', label: 'Internships' },
     { href: '/admin/certificates', icon: 'fas fa-award', label: 'Certificates' },
+    { href: '/admin/resume', icon: 'fas fa-file-pdf', label: 'Resume' },
     { href: '/admin/messages', icon: 'fas fa-envelope', label: 'Feedback & Messages' },
     { href: '/admin/profile', icon: 'fas fa-user', label: 'Profile' },
   ]

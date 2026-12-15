@@ -771,6 +771,17 @@ export default function AdminDashboard() {
               <i className="fas fa-chevron-right action-arrow"></i>
             </Link>
 
+            <Link href="/admin/resume" className="action-row">
+              <div className="action-icon blue">
+                <i className="fas fa-file-pdf"></i>
+              </div>
+              <div className="action-text">
+                <strong>Manage Resume / CV</strong>
+                <span>Upload a new resume PDF and update the live download link</span>
+              </div>
+              <i className="fas fa-chevron-right action-arrow"></i>
+            </Link>
+
             <Link href="/admin/profile" className="action-row">
               <div className="action-icon indigo">
                 <i className="fas fa-user-edit"></i>

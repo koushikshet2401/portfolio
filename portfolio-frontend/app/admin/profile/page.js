@@ -50,7 +50,11 @@ export default function AdminProfile() {
     const file = e.target.files[0]
     if (!file) return
 
-    if (file.type !== 'application/pdf') {
+    const isPdf =
+      file.type === 'application/pdf' ||
+      file.name.toLowerCase().endsWith('.pdf')
+
+    if (!isPdf) {
       alert('Please upload a PDF document')
       return
     }
@@ -62,11 +66,12 @@ export default function AdminProfile() {
       const response = await uploadAPI.uploadFile(file)
       const uploadedUrl = response.data?.data?.url || response.data?.url || response.url
       if (uploadedUrl) {
-        setProfile({
-          ...profile,
+        await profileAPI.updateResume(uploadedUrl)
+        setProfile((prev) => ({
+          ...prev,
           resumeUrl: uploadedUrl
-        })
-        setMessage('Resume uploaded successfully! Click "Save Changes" to save your profile.')
+        }))
+        setMessage('Resume uploaded and saved to your live profile!')
       }
     } catch (error) {
       console.error('Resume upload failed:', error)

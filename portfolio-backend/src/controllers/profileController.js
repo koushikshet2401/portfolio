@@ -55,3 +55,41 @@ exports.updateProfile = async (req, res) => {
     })
   }
 }
+
+// Update only resumeUrl (creates a default profile if none exists yet)
+exports.updateResume = async (req, res) => {
+  try {
+    const { resumeUrl } = req.body
+    if (typeof resumeUrl !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'resumeUrl must be a string'
+      })
+    }
+
+    let profile = await Profile.findOne()
+
+    if (!profile) {
+      profile = await Profile.create({
+        name: 'Koushik D Shet',
+        title: 'Full-Stack Developer / Backend Engineer',
+        bio: 'I build AI-powered products, scalable backend systems, and real-time web experiences.',
+        resumeUrl: resumeUrl.trim()
+      })
+    } else {
+      profile.resumeUrl = resumeUrl.trim()
+      await profile.save()
+    }
+
+    res.json({
+      success: true,
+      data: profile,
+      message: 'Resume updated successfully'
+    })
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message
+    })
+  }
+}
