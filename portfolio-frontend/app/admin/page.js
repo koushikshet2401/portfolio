@@ -1,800 +1,568 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
+import {
+  Users,
+  Eye,
+  Layers,
+  FolderKanban,
+  Mail,
+  Briefcase,
+  Award,
+  Check,
+  ChevronRight,
+} from 'lucide-react'
 import { fetchStats, messagesAPI } from '@/lib/api'
-import StatsCard from '@/components/admin/StatsCard'
+import { useAdminUI } from '@/components/admin/AdminContext'
 
-// Helper to format seconds into readable dwell time string
-function formatDwellTime(seconds = 0) {
-  if (!seconds || seconds <= 0) return '0s'
-  if (seconds < 60) return `${seconds}s`
-  const mins = Math.floor(seconds / 60)
-  const remSecs = seconds % 60
-  return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`
+const DATE_RANGES = [
+  { id: 'today', label: 'Today' },
+  { id: '7d', label: '7 days' },
+  { id: '14d', label: '14 days' },
+  { id: '30d', label: '30 days' },
+  { id: 'all', label: 'All time' },
+]
+
+function Sparkline({ data = [] }) {
+  if (!data || data.length < 2) return null
+  const values = data.map((d) => d.uniqueVisitors || 0)
+  const max = Math.max(...values, 1)
+  const min = Math.min(...values, 0)
+  const span = max - min || 1
+  const w = 120
+  const h = 36
+  const points = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w
+      const y = h - ((v - min) / span) * (h - 6) - 3
+      return `${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    .join(' ')
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" style={{ flexShrink: 0 }}>
+      <polyline
+        fill="none"
+        stroke="var(--adm-accent)"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points}
+      />
+    </svg>
+  )
 }
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState({
-    summary: { rangeUnique: 0, rangeSessions: 0, rangePageViews: 0, avgPagesPerSession: '1.0' },
-    visitors: {
-      totalUnique: 0,
-      todayUnique: 0,
-      todayNew: 0,
-      todayReturning: 0,
-      totalViews: 0,
-      totalSessions: 0,
-      dailyTraffic: [],
-      deviceBreakdown: [],
-      browserBreakdown: [],
-      topPages: [],
-      recentVisitors: []
-    },
-    projectAnalytics: [],
-    projects: { total: 0, featured: 0 },
-    internships: { total: 0 },
-    certificates: { total: 0 },
-    feedback: { total: 0, unread: 0, recent: [] }
-  })
+  const { registerRefresh, showToast, setUnreadCount, setDbConnected } = useAdminUI()
+  const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [dateRange, setDateRange] = useState('14d') // 'today', '7d', '14d', '30d', 'all'
-  const [chartMetric, setChartMetric] = useState('unique') // 'unique', 'sessions', 'views'
-  const [hoveredDay, setHoveredDay] = useState(null)
-  const [lastUpdated, setLastUpdated] = useState(null)
+  const [dateRange, setDateRange] = useState('14d')
+  const [chartMetric, setChartMetric] = useState('unique')
+  const [selectedDay, setSelectedDay] = useState(null)
+
+  const loadStats = useCallback(
+    async (range = dateRange) => {
+      try {
+        const data = await fetchStats(range)
+        if (data) {
+          setStats(data)
+          setUnreadCount(data.feedback?.unread || 0)
+          setDbConnected(true)
+          const days = data.visitors?.dailyTraffic || []
+          if (days.length > 0) {
+            setSelectedDay(days[days.length - 1])
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load dashboard stats:', error)
+        setDbConnected(false)
+        showToast('Failed to load analytics', 'error')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [dateRange, setDbConnected, setUnreadCount, showToast]
+  )
 
   useEffect(() => {
-    loadStats(false, dateRange)
-  }, [dateRange])
+    setLoading(true)
+    loadStats(dateRange)
+  }, [dateRange, loadStats])
 
-  const loadStats = async (isManual = false, range = dateRange) => {
-    if (isManual) setRefreshing(true)
-    try {
-      const data = await fetchStats(range)
-      if (data) {
-        setStats(data)
-        setLastUpdated(new Date().toLocaleTimeString())
-      }
-    } catch (error) {
-      console.error('Failed to load dashboard stats:', error)
-    } finally {
-      setLoading(false)
-      if (isManual) setRefreshing(false)
-    }
-  }
+  useEffect(() => {
+    return registerRefresh(() => loadStats(dateRange))
+  }, [registerRefresh, loadStats, dateRange])
 
   const handleMarkAsRead = async (id) => {
     try {
       await messagesAPI.markAsRead(id)
-      setStats((prev) => ({
-        ...prev,
-        feedback: {
-          ...prev.feedback,
-          unread: Math.max(0, (prev.feedback?.unread || 1) - 1),
-          recent: (prev.feedback?.recent || []).map((m) =>
-            m._id === id ? { ...m, read: true } : m
-          )
+      setStats((prev) => {
+        if (!prev) return prev
+        const nextUnread = Math.max(0, (prev.feedback?.unread || 1) - 1)
+        setUnreadCount(nextUnread)
+        return {
+          ...prev,
+          feedback: {
+            ...prev.feedback,
+            unread: nextUnread,
+            recent: (prev.feedback?.recent || []).map((m) =>
+              m._id === id ? { ...m, read: true } : m
+            ),
+          },
         }
-      }))
-    } catch (err) {
-      console.error('Failed to mark message as read:', err)
+      })
+      showToast('Marked as read', 'success')
+    } catch {
+      showToast('Could not update message', 'error')
     }
   }
 
-  if (loading) {
+  if (loading && !stats) {
     return (
-      <div className="admin-loading-container">
-        <div className="admin-spinner"></div>
-        <p>Connecting to MongoDB & loading real-time analytics...</p>
+      <div style={{ display: 'grid', gap: '14px' }}>
+        <div className="adm-skeleton" style={{ height: '44px' }} />
+        <div className="adm-skeleton" style={{ height: '132px' }} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
+          <div className="adm-skeleton" style={{ height: '92px' }} />
+          <div className="adm-skeleton" style={{ height: '92px' }} />
+          <div className="adm-skeleton" style={{ height: '92px' }} />
+          <div className="adm-skeleton" style={{ height: '92px' }} />
+        </div>
+        <div className="adm-skeleton" style={{ height: '200px' }} />
       </div>
     )
   }
 
-  const trafficData = stats.visitors?.dailyTraffic || []
-  const maxTrafficVal = Math.max(
-    ...trafficData.map((d) => {
-      if (chartMetric === 'unique') return d.uniqueVisitors || 0
-      if (chartMetric === 'sessions') return d.sessions || 0
-      return d.pageViews || 0
-    }),
-    5
-  )
+  const trafficData = stats?.visitors?.dailyTraffic || []
+  const getMetricValue = (d) => {
+    if (!d) return 0
+    if (chartMetric === 'unique') return d.uniqueVisitors || 0
+    if (chartMetric === 'sessions') return d.sessions || 0
+    return d.pageViews || 0
+  }
 
-  const rangeUniqueTotal = stats.summary?.rangeUnique ?? trafficData.reduce((acc, curr) => acc + (curr.uniqueVisitors || 0), 0)
-  const rangeSessionsTotal = stats.summary?.rangeSessions ?? trafficData.reduce((acc, curr) => acc + (curr.sessions || 0), 0)
-  const rangeViewsTotal = stats.summary?.rangePageViews ?? trafficData.reduce((acc, curr) => acc + (curr.pageViews || 0), 0)
+  const maxTrafficVal = Math.max(...trafficData.map(getMetricValue), 1)
+  const rangeViewsTotal =
+    stats?.summary?.rangePageViews ??
+    trafficData.reduce((acc, c) => acc + (c.pageViews || 0), 0)
 
-  // Max engagement calculation for progress bars
-  const maxEngagementScore = Math.max(
-    ...(stats.projectAnalytics || []).map((p) => p.totalClicks * 10 + p.totalDwellSeconds),
-    1
-  )
+  const deviceTotal =
+    (stats?.visitors?.deviceBreakdown || []).reduce((acc, d) => acc + d.count, 0) || 1
 
-  // Device total
-  const deviceTotal = (stats.visitors?.deviceBreakdown || []).reduce((acc, d) => acc + d.count, 0) || 1
+  const statItems = [
+    {
+      label: 'Range Views',
+      value: rangeViewsTotal,
+      icon: Eye,
+    },
+    {
+      label: 'Pages / Visit',
+      value: stats?.summary?.avgPagesPerSession || '1.0',
+      icon: Layers,
+    },
+    {
+      label: 'Projects',
+      value: stats?.projects?.total || 0,
+      sub: `${stats?.projects?.featured || 0} featured`,
+      icon: FolderKanban,
+    },
+    {
+      label: 'Unread Msgs',
+      value: stats?.feedback?.unread || 0,
+      sub: `${stats?.feedback?.total || 0} total`,
+      icon: Mail,
+    },
+    {
+      label: 'Experience',
+      value: stats?.internships?.total || 0,
+      icon: Briefcase,
+    },
+    {
+      label: 'Certificates',
+      value: stats?.certificates?.total || 0,
+      icon: Award,
+    },
+  ]
 
   return (
-    <div className="admin-dashboard">
-      {/* Top Header Bar */}
-      <div className="dashboard-header-container">
-        <div className="dashboard-title-area">
-          <div className="dashboard-status-tag">
-            <span className="live-dot"></span>
-            <span>MongoDB Connected · Real-Time Data</span>
-          </div>
-          <h1>Admin Overview &amp; Analytics</h1>
-          <p>
-            Monitor real unique visitors, sessions, project engagement, and audience demographics.
-          </p>
-        </div>
-
-        <div className="dashboard-actions-area">
-          {lastUpdated && (
-            <span className="last-sync-text">
-              <i className="fas fa-clock"></i> Synced: {lastUpdated}
-            </span>
-          )}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
+      {/* Date Range Chips */}
+      <div className="adm-chips-row" role="tablist" aria-label="Date range filter">
+        {DATE_RANGES.map((r) => (
           <button
-            className={`btn-sync ${refreshing ? 'spinning' : ''}`}
-            onClick={() => loadStats(true, dateRange)}
-            disabled={refreshing}
-            title="Refresh database metrics"
+            key={r.id}
+            role="tab"
+            aria-selected={dateRange === r.id}
+            onClick={() => setDateRange(r.id)}
+            className={`adm-chip ${dateRange === r.id ? 'active' : ''}`}
           >
-            <i className="fas fa-sync-alt"></i>
-            <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+            {r.label}
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* Primary KPI Grid (6 Cards Covering All Required Counts) */}
-      <div className="stats-grid">
-        {/* 1. Website Visitors - All-time Unique */}
-        <StatsCard
-          title="Overall Unique Visitors"
-          value={stats.visitors?.totalUnique ?? 0}
-          subtitle={`${stats.visitors?.totalViews ?? 0} total page hits`}
-          icon="fas fa-users"
-          color="blue"
-          href="#traffic-analytics"
-        />
-
-        {/* 2. Today's Unique Visitors */}
-        <StatsCard
-          title="Today's Unique Visitors"
-          value={stats.visitors?.todayUnique ?? 0}
-          badge={`${stats.visitors?.todayNew ?? 0} new`}
-          subtitle={`${stats.visitors?.todayReturning ?? 0} returning visitors`}
-          icon="fas fa-user-check"
-          color="teal"
-          href="#traffic-analytics"
-        />
-
-        {/* 3. Projects Count */}
-        <StatsCard
-          title="Projects in Portfolio"
-          value={stats.projects?.total ?? 0}
-          badge={stats.projects?.featured ? `${stats.projects.featured} featured` : null}
-          subtitle="Click to manage projects →"
-          icon="fas fa-folder"
-          color="indigo"
-          href="/admin/projects"
-        />
-
-        {/* 4. Internships/Experience Count */}
-        <StatsCard
-          title="Work & Internships"
-          value={stats.internships?.total ?? 0}
-          subtitle="Click to manage experience →"
-          icon="fas fa-briefcase"
-          color="purple"
-          href="/admin/internships"
-        />
-
-        {/* 5. Certifications Count */}
-        <StatsCard
-          title="Verified Certifications"
-          value={stats.certificates?.total ?? 0}
-          subtitle="Click to manage certificates →"
-          icon="fas fa-award"
-          color="orange"
-          href="/admin/certificates"
-        />
-
-        {/* 6. User Feedback Count */}
-        <StatsCard
-          title="User Feedback & Messages"
-          value={stats.feedback?.total ?? 0}
-          badge={stats.feedback?.unread > 0 ? `${stats.feedback.unread} unread` : 'All read'}
-          subtitle="Click to read messages →"
-          icon="fas fa-comment-dots"
-          color="green"
-          href="/admin/messages"
-        />
-      </div>
-
-      {/* Date Range Control Bar */}
-      <div className="date-range-filter-bar">
-        <div className="date-filter-group">
-          <span className="date-filter-label">
-            <i className="fas fa-calendar-alt"></i> Date Range:
-          </span>
-          {[
-            { id: 'today', label: 'Today' },
-            { id: '7d', label: 'Last 7 Days' },
-            { id: '14d', label: 'Last 14 Days' },
-            { id: '30d', label: 'Last 30 Days' },
-            { id: 'all', label: 'All Time' }
-          ].map((r) => (
-            <button
-              key={r.id}
-              className={`filter-pill ${dateRange === r.id ? 'active' : ''}`}
-              onClick={() => setDateRange(r.id)}
+      {/* Hero Metric: Overall Unique Visitors */}
+      <section className="adm-card" aria-label="Overall unique visitors">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.07em',
+                color: 'var(--adm-muted)',
+                marginBottom: '6px',
+              }}
             >
-              {r.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="sync-status-indicator">
-          <i className="fas fa-cookie-bite" style={{ color: '#d97706' }}></i>
-          <span>Anonymous 1-Yr Cookie ID + 30-min Session Tracking</span>
-        </div>
-      </div>
-
-      {/* Analytics Dashboard Section */}
-      <div id="traffic-analytics" className="analytics-section">
-        <div className="analytics-main-card">
-          <div className="card-top-header">
-            <div>
-              <h2>Website Visitors &amp; Traffic Trends</h2>
-              <p className="card-sub-description">
-                Persistent anonymous cookie identifiers. Refreshing does not inflate unique visitor counts.
-              </p>
+              <Users size={14} strokeWidth={1.5} />
+              <span>Unique Visitors</span>
             </div>
-            <div className="chart-toggle-group">
-              <button
-                className={`toggle-btn ${chartMetric === 'unique' ? 'active' : ''}`}
-                onClick={() => setChartMetric('unique')}
-              >
-                <i className="fas fa-user"></i> Unique
-              </button>
-              <button
-                className={`toggle-btn ${chartMetric === 'sessions' ? 'active' : ''}`}
-                onClick={() => setChartMetric('sessions')}
-              >
-                <i className="fas fa-layer-group"></i> Sessions
-              </button>
-              <button
-                className={`toggle-btn ${chartMetric === 'views' ? 'active' : ''}`}
-                onClick={() => setChartMetric('views')}
-              >
-                <i className="fas fa-eye"></i> Page Hits
-              </button>
+            <div
+              className="adm-mono"
+              style={{ fontSize: '2.1rem', fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.03em' }}
+            >
+              {(stats?.visitors?.totalUnique || 0).toLocaleString()}
+            </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--adm-muted)', marginTop: '8px' }}>
+              Today:{' '}
+              <span className="adm-mono" style={{ color: 'var(--adm-text)', fontWeight: 600 }}>
+                {stats?.visitors?.todayUnique || 0}
+              </span>{' '}
+              ({stats?.visitors?.todayNew || 0} new · {stats?.visitors?.todayReturning || 0} returning)
             </div>
           </div>
 
-          {/* Traffic Summary Badges for Selected Range */}
-          <div className="traffic-quick-stats">
-            <div className="traffic-stat-item">
-              <span className="traffic-stat-label">Unique Visitors</span>
-              <span className="traffic-stat-value">{rangeUniqueTotal}</span>
-            </div>
-            <div className="traffic-stat-item">
-              <span className="traffic-stat-label">Total Sessions</span>
-              <span className="traffic-stat-value">{rangeSessionsTotal}</span>
-            </div>
-            <div className="traffic-stat-item">
-              <span className="traffic-stat-label">Total Page Hits</span>
-              <span className="traffic-stat-value">{rangeViewsTotal}</span>
-            </div>
-            <div className="traffic-stat-item">
-              <span className="traffic-stat-label">Avg Hits / Session</span>
-              <span className="traffic-stat-value">{stats.summary?.avgPagesPerSession || '1.0'}</span>
-            </div>
-          </div>
+          <Sparkline data={trafficData} />
+        </div>
+      </section>
 
-          {/* Interactive Bar Chart */}
-          <div className="chart-container">
-            {trafficData.length === 0 ? (
-              <div className="chart-empty-state">
-                <i className="fas fa-chart-line"></i>
-                <p>No traffic recorded in this date range.</p>
-                <span>Visits from users on your portfolio will automatically plot here!</span>
+      {/* 2-Column Stat Grid */}
+      <section aria-label="Key metrics">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '10px',
+          }}
+        >
+          {statItems.map((item) => {
+            const Icon = item.icon
+            return (
+              <div key={item.label} className="adm-card" style={{ padding: '14px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    color: 'var(--adm-muted)',
+                    fontSize: '0.76rem',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {item.label}
+                  </span>
+                  <Icon size={15} strokeWidth={1.5} />
+                </div>
+                <div className="adm-mono" style={{ fontSize: '1.45rem', fontWeight: 700, lineHeight: 1.1 }}>
+                  {item.value}
+                </div>
+                {item.sub && (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--adm-muted)', marginTop: '4px' }}>
+                    {item.sub}
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="bar-chart-wrapper">
-                {trafficData.map((day, idx) => {
-                  let val = day.uniqueVisitors || 0
-                  if (chartMetric === 'sessions') val = day.sessions || 0
-                  if (chartMetric === 'views') val = day.pageViews || 0
-
-                  const barHeightPercent = Math.max(
-                    Math.round((val / maxTrafficVal) * 100),
-                    val > 0 ? 8 : 2
-                  )
-                  const isHovered = hoveredDay === idx
-
-                  let gradientClass = 'unique-gradient'
-                  if (chartMetric === 'sessions') gradientClass = 'sessions-gradient'
-                  if (chartMetric === 'views') gradientClass = 'views-gradient'
-
-                  return (
-                    <div
-                      key={day.date}
-                      className="bar-col"
-                      onMouseEnter={() => setHoveredDay(idx)}
-                      onMouseLeave={() => setHoveredDay(null)}
-                    >
-                      {/* Tooltip on Hover */}
-                      {isHovered && (
-                        <div className="bar-tooltip">
-                          <div className="tooltip-date">{day.label}</div>
-                          <div className="tooltip-row">
-                            <span>Unique:</span> <strong>{day.uniqueVisitors}</strong>
-                          </div>
-                          <div className="tooltip-row">
-                            <span>Sessions:</span> <strong>{day.sessions || day.uniqueVisitors}</strong>
-                          </div>
-                          <div className="tooltip-row">
-                            <span>Page Hits:</span> <strong>{day.pageViews}</strong>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="bar-track">
-                        <div
-                          className={`bar-fill ${val > 0 ? 'has-val' : 'empty-val'} ${gradientClass}`}
-                          style={{ height: `${barHeightPercent}%` }}
-                        >
-                          {val > 0 && <span className="bar-top-value">{val}</span>}
-                        </div>
-                      </div>
-                      <span className="bar-label">{day.label}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+            )
+          })}
         </div>
+      </section>
 
-        {/* Side Insights: Breakdown & Top Pages */}
-        <div className="analytics-sidebar-card">
-          <h3>Today's Visitor Distribution</h3>
-          <p className="sidebar-sub">New vs Returning Audience</p>
-
-          <div className="visitor-ratio-container">
-            <div className="ratio-labels">
-              <span>New ({stats.visitors?.todayNew ?? 0})</span>
-              <span>Returning ({stats.visitors?.todayReturning ?? 0})</span>
-            </div>
-            <div className="ratio-bar-track">
-              <div
-                className="ratio-fill-new"
-                style={{
-                  width:
-                    stats.visitors?.todayUnique > 0
-                      ? `${((stats.visitors.todayNew || 0) / stats.visitors.todayUnique) * 100}%`
-                      : '50%'
-                }}
-              ></div>
-              <div
-                className="ratio-fill-returning"
-                style={{
-                  width:
-                    stats.visitors?.todayUnique > 0
-                      ? `${((stats.visitors.todayReturning || 0) / stats.visitors.todayUnique) * 100}%`
-                      : '50%'
-                }}
-              ></div>
-            </div>
-          </div>
-
-          <div className="top-pages-list">
-            <h4>Most Visited Routes</h4>
-            {stats.visitors?.topPages && stats.visitors.topPages.length > 0 ? (
-              stats.visitors.topPages.map((page, idx) => (
-                <div key={idx} className="page-row">
-                  <div className="page-name">
-                    <i className="fas fa-link"></i>
-                    <code>{page.page || '/'}</code>
-                  </div>
-                  <span className="page-hits">{page.count} hits</span>
-                </div>
-              ))
-            ) : (
-              <p className="no-data-note">No route hits tracked yet.</p>
-            )}
-          </div>
-
-          <div className="privacy-badge-box">
-            <i className="fas fa-shield-alt"></i>
-            <div>
-              <strong>Anonymous &amp; Cookie-Based</strong>
-              <p>No logins required. Transparent 1-year UUID cookie + session storage tracking.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Project Engagement Analytics Section */}
-      <div className="project-engagement-card">
-        <div className="card-top-header">
-          <div>
-            <h2>Project Engagement &amp; Attention Analytics</h2>
-            <p className="card-sub-description">
-              Measure user dwell time and click interactions (GitHub repositories, live demos, and card inspects) per project.
-            </p>
-          </div>
-          <Link href="/admin/projects" className="btn btn-secondary" style={{ padding: '0.45rem 0.9rem', fontSize: '0.85rem' }}>
-            <i className="fas fa-cog"></i> Manage Projects
-          </Link>
-        </div>
-
-        <div className="engagement-table-wrapper">
-          <table className="engagement-table">
-            <thead>
-              <tr>
-                <th>Project Showcase</th>
-                <th>Total Clicks</th>
-                <th>GitHub Repo</th>
-                <th>Live Demo / Card</th>
-                <th>Dwell Attention</th>
-                <th>Engaged Users</th>
-                <th>Interest Level</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.projectAnalytics && stats.projectAnalytics.length > 0 ? (
-                stats.projectAnalytics.map((proj) => {
-                  const score = proj.totalClicks * 10 + proj.totalDwellSeconds
-                  const pct = Math.min(100, Math.max(10, Math.round((score / maxEngagementScore) * 100)))
-
-                  return (
-                    <tr key={proj._id}>
-                      <td>
-                        <div className="project-title-cell">
-                          <strong>{proj.title}</strong>
-                          <div className="project-badges-mini">
-                            {proj.featured && <span className="badge-mini flagship">FLAGSHIP</span>}
-                            {proj.badges?.slice(0, 2).map((b, bIdx) => (
-                              <span key={bIdx} className="badge-mini">{b}</span>
-                            ))}
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="click-stat-badge">
-                          <i className="fas fa-mouse-pointer"></i> {proj.totalClicks} clicks
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600 }}>
-                          <i className="fab fa-github" style={{ marginRight: '0.35rem', color: '#1e293b' }}></i>
-                          {proj.githubClicks || 0}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600 }}>
-                          <i className="fas fa-external-link-alt" style={{ marginRight: '0.35rem', color: '#2563eb' }}></i>
-                          {(proj.demoClicks || 0) + (proj.cardClicks || 0)}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="dwell-time-badge">
-                          <i className="fas fa-stopwatch"></i> {formatDwellTime(proj.totalDwellSeconds)}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ fontWeight: 600, color: '#334155' }}>
-                          <i className="fas fa-user-check" style={{ marginRight: '0.35rem', color: '#059669' }}></i>
-                          {proj.uniqueVisitorsEngaged || 0}
-                        </span>
-                      </td>
-                      <td>
-                        <div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>
-                            {pct}%
-                          </span>
-                          <div className="engagement-bar-track">
-                            <div className="engagement-bar-fill" style={{ width: `${pct}%` }}></div>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              ) : (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
-                    No project interactions recorded yet. Visitors clicking or viewing projects on your portfolio will populate here!
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Audience Demographics & Anonymous Visitor Activity Stream */}
-      <div className="demographics-grid">
-        {/* Device Breakdown */}
-        <div className="demo-card">
-          <h3>Device Distribution</h3>
-          <p>Portfolio visitors by client form factor</p>
-
-          {(stats.visitors?.deviceBreakdown || []).length > 0 ? (
-            stats.visitors.deviceBreakdown.map((item, idx) => {
-              const pct = Math.round((item.count / deviceTotal) * 100)
-              let icon = 'fas fa-desktop'
-              if (item.device === 'Mobile') icon = 'fas fa-mobile-alt'
-              if (item.device === 'Tablet') icon = 'fas fa-tablet-alt'
-
-              return (
-                <div key={idx} className="demo-item-row">
-                  <div className="demo-item-info">
-                    <i className={icon} style={{ color: '#2563eb' }}></i>
-                    <span>{item.device}</span>
-                  </div>
-                  <div className="demo-bar-container">
-                    <div className="demo-bar-track">
-                      <div className="demo-bar-fill" style={{ width: `${pct}%` }}></div>
-                    </div>
-                    <span className="demo-val">{pct}%</span>
-                  </div>
-                </div>
-              )
-            })
-          ) : (
-            <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Awaiting visitor connections...</p>
-          )}
-        </div>
-
-        {/* Browser Breakdown */}
-        <div className="demo-card">
-          <h3>Web Browsers</h3>
-          <p>Browsers used across incoming sessions</p>
-
-          {(stats.visitors?.browserBreakdown || []).length > 0 ? (
-            stats.visitors.browserBreakdown.slice(0, 5).map((item, idx) => {
-              const pct = Math.round((item.count / deviceTotal) * 100)
-              let icon = 'fas fa-globe'
-              if (item.browser === 'Chrome') icon = 'fab fa-chrome'
-              if (item.browser === 'Firefox') icon = 'fab fa-firefox-browser'
-              if (item.browser === 'Safari') icon = 'fab fa-safari'
-              if (item.browser === 'Edge') icon = 'fab fa-edge'
-
-              return (
-                <div key={idx} className="demo-item-row">
-                  <div className="demo-item-info">
-                    <i className={icon} style={{ color: '#6366f1' }}></i>
-                    <span>{item.browser}</span>
-                  </div>
-                  <div className="demo-bar-container">
-                    <div className="demo-bar-track">
-                      <div className="demo-bar-fill" style={{ width: `${pct}%`, background: '#6366f1' }}></div>
-                    </div>
-                    <span className="demo-val">{pct}%</span>
-                  </div>
-                </div>
-              )
-            })
-          ) : (
-            <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Awaiting browser connections...</p>
-          )}
-        </div>
-      </div>
-
-      {/* Anonymous Live Visitor Activity Log */}
-      <div className="anonymous-log-card">
-        <div className="card-top-header">
-          <div>
-            <h2>Recent Anonymous Visitor Sessions</h2>
-            <p className="card-sub-description">
-              Audited by persistent cookie identifier. No fake names, pure privacy-respecting telemetry.
-            </p>
-          </div>
-          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-            Showing latest {stats.visitors?.recentVisitors?.length || 0} unique visitors
+      {/* Responsive Traffic Chart (Tap to inspect) */}
+      <section className="adm-card" aria-label="Traffic trend">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            marginBottom: '12px',
+          }}
+        >
+          <span className="adm-section-label" style={{ margin: 0 }}>
+            Traffic Trend
           </span>
-        </div>
 
-        <div className="engagement-table-wrapper">
-          <table className="engagement-table">
-            <thead>
-              <tr>
-                <th>Anonymous ID</th>
-                <th>Device &amp; OS</th>
-                <th>Browser</th>
-                <th>Total Sessions</th>
-                <th>Total Hits</th>
-                <th>Referrer</th>
-                <th>Last Active</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.visitors?.recentVisitors && stats.visitors.recentVisitors.length > 0 ? (
-                stats.visitors.recentVisitors.map((v) => (
-                  <tr key={v._id}>
-                    <td>
-                      <span className="visitor-id-tag">{v.anonymousLabel}</span>
-                    </td>
-                    <td>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-                        <i className={v.device === 'Mobile' ? 'fas fa-mobile-alt' : 'fas fa-desktop'} style={{ color: '#64748b' }}></i>
-                        {v.device} · <span className="meta-sub-pill">{v.os}</span>
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 600, color: '#334155' }}>{v.browser}</span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 700, color: '#2563eb' }}>{v.totalSessions || 1}</span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 600, color: '#475569' }}>{v.totalVisits || 1} hits</span>
-                    </td>
-                    <td>
-                      <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                        {v.referrer?.startsWith('http') ? new URL(v.referrer).hostname : (v.referrer || 'Direct')}
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                        {v.lastVisit ? new Date(v.lastVisit).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
-                    No recent visitors recorded yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Feedback & Inquiries + Quick Actions Grid */}
-      <div className="dashboard-bottom-grid">
-        {/* Recent Feedback Submissions */}
-        <div className="dashboard-card recent-feedback-card">
-          <div className="card-header-flex">
-            <div>
-              <h2>Recent User Feedback &amp; Inquiries</h2>
-              <p>Messages received from visitors via your portfolio contact form</p>
-            </div>
-            <Link href="/admin/messages" className="btn-link">
-              View All ({stats.feedback?.total ?? 0}) <i className="fas fa-arrow-right"></i>
-            </Link>
+          <div style={{ display: 'flex', gap: '4px', background: 'var(--adm-bg)', padding: '3px', borderRadius: '10px', border: '1px solid var(--adm-border)' }}>
+            {[
+              { id: 'unique', label: 'Unique' },
+              { id: 'sessions', label: 'Sessions' },
+              { id: 'views', label: 'Views' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setChartMetric(m.id)}
+                style={{
+                  minHeight: '32px',
+                  padding: '0 10px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  background: chartMetric === m.id ? 'var(--adm-raised)' : 'transparent',
+                  color: chartMetric === m.id ? 'var(--adm-accent)' : 'var(--adm-muted)',
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
+        </div>
 
-          {stats.feedback?.recent && stats.feedback.recent.length > 0 ? (
-            <div className="feedback-list">
-              {stats.feedback.recent.map((msg) => (
-                <div key={msg._id} className={`feedback-item ${msg.read ? 'read' : 'unread'}`}>
-                  <div className="feedback-avatar">
-                    <i className="fas fa-user"></i>
-                  </div>
-                  <div className="feedback-content">
-                    <div className="feedback-header">
-                      <strong>{msg.name}</strong>
-                      <span className="feedback-email">{msg.email}</span>
-                      {!msg.read && <span className="unread-pill">NEW</span>}
-                      <span className="feedback-date">
-                        {new Date(msg.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <div className="feedback-subject">{msg.subject}</div>
-                    <p className="feedback-text">{msg.message}</p>
-                  </div>
-                  <div className="feedback-actions">
-                    {!msg.read && (
-                      <button
-                        className="btn-mark-read"
-                        onClick={() => handleMarkAsRead(msg._id)}
-                        title="Mark as read"
-                      >
-                        <i className="fas fa-check"></i>
-                      </button>
-                    )}
-                    <a
-                      href={`mailto:${msg.email}?subject=Re: ${encodeURIComponent(msg.subject)}`}
-                      className="btn-reply"
-                      title="Reply via Email"
-                    >
-                      <i className="fas fa-reply"></i>
-                    </a>
-                  </div>
+        {/* Touch-friendly selected day readout */}
+        {selectedDay && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: '0.8rem',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              background: 'var(--adm-bg)',
+              border: '1px solid var(--adm-border)',
+              marginBottom: '12px',
+            }}
+          >
+            <span className="adm-mono" style={{ color: 'var(--adm-muted)' }}>
+              {selectedDay.date}
+            </span>
+            <span className="adm-mono" style={{ fontWeight: 600, color: 'var(--adm-accent)' }}>
+              {getMetricValue(selectedDay)} {chartMetric}
+            </span>
+          </div>
+        )}
+
+        {trafficData.length === 0 ? (
+          <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+            No traffic recorded for this range.
+          </div>
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: '4px',
+              height: '140px',
+              paddingTop: '8px',
+            }}
+          >
+            {trafficData.slice(-14).map((d, idx) => {
+              const val = getMetricValue(d)
+              const pct = Math.max(6, Math.round((val / maxTrafficVal) * 100))
+              const isSelected = selectedDay?.date === d.date
+              return (
+                <button
+                  key={`${d.date || 'day'}-${idx}`}
+                  type="button"
+                  onClick={() => setSelectedDay(d)}
+                  aria-label={`${d.date}: ${val} ${chartMetric}`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: '100%',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      maxWidth: '24px',
+                      height: `${pct}%`,
+                      borderRadius: '4px 4px 2px 2px',
+                      background: isSelected ? 'var(--adm-accent)' : 'var(--adm-raised)',
+                      border: isSelected ? 'none' : '1px solid var(--adm-border-strong)',
+                      transition: 'height 180ms ease-out, background-color 150ms ease-out',
+                    }}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Top Pages & Devices */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: '12px',
+        }}
+      >
+        <section className="adm-card">
+          <h2 className="adm-section-label">Top Pages</h2>
+          {(stats?.visitors?.topPages || []).length === 0 ? (
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No page views yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {(stats.visitors.topPages || []).slice(0, 5).map((p, idx) => (
+                <div
+                  key={`${p.page || 'page'}-${idx}`}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 0',
+                    borderTop: idx === 0 ? 'none' : '1px solid var(--adm-border)',
+                  }}
+                >
+                  <span
+                    className="adm-mono"
+                    style={{
+                      fontSize: '0.82rem',
+                      overflowWrap: 'anywhere',
+                      minWidth: 0,
+                    }}
+                  >
+                    {p.page || '/'}
+                  </span>
+                  <span className="adm-mono" style={{ fontSize: '0.82rem', color: 'var(--adm-muted)', flexShrink: 0 }}>
+                    {p.views}
+                  </span>
                 </div>
               ))}
             </div>
+          )}
+        </section>
+
+        <section className="adm-card">
+          <h2 className="adm-section-label">Devices</h2>
+          {(stats?.visitors?.deviceBreakdown || []).length === 0 ? (
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No device data yet.</p>
           ) : (
-            <div className="empty-feedback-state">
-              <i className="fas fa-inbox"></i>
-              <h4>No feedback submissions yet</h4>
-              <p>Submissions made through your contact form will appear here in real time.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {(stats.visitors.deviceBreakdown || []).map((d, idx) => {
+                const pct = Math.round((d.count / deviceTotal) * 100)
+                return (
+                  <div key={`${d.device || 'unknown'}-${idx}`}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '5px' }}>
+                      <span style={{ textTransform: 'capitalize' }}>{d.device || 'Unknown'}</span>
+                      <span className="adm-mono" style={{ color: 'var(--adm-muted)' }}>
+                        {pct}% ({d.count})
+                      </span>
+                    </div>
+                    <div style={{ height: '6px', borderRadius: '999px', background: 'var(--adm-bg)', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--adm-accent)' }} />
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
-        </div>
-
-        {/* Quick Actions & Navigation */}
-        <div className="dashboard-card quick-actions-card">
-          <h2>Manage Portfolio Data</h2>
-          <p>Quick shortcuts to create and edit MongoDB entries</p>
-
-          <div className="actions-vertical-list">
-            <Link href="/admin/projects" className="action-row">
-              <div className="action-icon blue">
-                <i className="fas fa-folder-plus"></i>
-              </div>
-              <div className="action-text">
-                <strong>Manage Projects ({stats.projects?.total ?? 0})</strong>
-                <span>Add, update, or reorganize project showcases</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-
-            <Link href="/admin/internships" className="action-row">
-              <div className="action-icon purple">
-                <i className="fas fa-briefcase"></i>
-              </div>
-              <div className="action-text">
-                <strong>Manage Experience ({stats.internships?.total ?? 0})</strong>
-                <span>Add company roles, dates, and achievements</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-
-            <Link href="/admin/certificates" className="action-row">
-              <div className="action-icon orange">
-                <i className="fas fa-award"></i>
-              </div>
-              <div className="action-text">
-                <strong>Manage Certifications ({stats.certificates?.total ?? 0})</strong>
-                <span>Add certificates, links, and credential years</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-
-            <Link href="/admin/messages" className="action-row">
-              <div className="action-icon green">
-                <i className="fas fa-envelope-open-text"></i>
-              </div>
-              <div className="action-text">
-                <strong>User Feedback ({stats.feedback?.total ?? 0})</strong>
-                <span>Read inquiries and mark responses</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-
-            <Link href="/admin/resume" className="action-row">
-              <div className="action-icon blue">
-                <i className="fas fa-file-pdf"></i>
-              </div>
-              <div className="action-text">
-                <strong>Manage Resume / CV</strong>
-                <span>Upload a new resume PDF and update the live download link</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-
-            <Link href="/admin/profile" className="action-row">
-              <div className="action-icon indigo">
-                <i className="fas fa-user-edit"></i>
-              </div>
-              <div className="action-text">
-                <strong>Edit Developer Profile</strong>
-                <span>Update bio, skills, resume PDF, and contact links</span>
-              </div>
-              <i className="fas fa-chevron-right action-arrow"></i>
-            </Link>
-          </div>
-        </div>
+        </section>
       </div>
+
+      {/* Recent Messages */}
+      <section className="adm-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <h2 className="adm-section-label" style={{ margin: 0 }}>
+            Recent Messages
+          </h2>
+          <Link
+            href="/admin/messages"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '2px',
+              fontSize: '0.8rem',
+              color: 'var(--adm-accent)',
+              textDecoration: 'none',
+              minHeight: '44px',
+            }}
+          >
+            <span>View all</span>
+            <ChevronRight size={15} strokeWidth={1.5} />
+          </Link>
+        </div>
+
+        {(stats?.feedback?.recent || []).length === 0 ? (
+          <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No messages yet.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {(stats.feedback.recent || []).slice(0, 4).map((msg, idx) => (
+              <div
+                key={msg._id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px 0',
+                  borderTop: idx === 0 ? 'none' : '1px solid var(--adm-border)',
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
+                    {!msg.read && (
+                      <span
+                        style={{
+                          width: '6px',
+                          height: '6px',
+                          borderRadius: '999px',
+                          background: 'var(--adm-accent)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
+                    <span style={{ fontWeight: 600, fontSize: '0.88rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {msg.name || 'Visitor'}
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.8rem',
+                      color: 'var(--adm-muted)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {msg.message}
+                  </p>
+                </div>
+
+                {!msg.read && (
+                  <button
+                    onClick={() => handleMarkAsRead(msg._id)}
+                    className="adm-icon-btn"
+                    aria-label="Mark message as read"
+                  >
+                    <Check size={16} strokeWidth={1.5} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }

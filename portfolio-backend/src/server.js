@@ -44,6 +44,10 @@ app.use('/api/internships', require('./routes/internships'))
 app.use('/api/certificates', require('./routes/certificates'))
 app.use('/api/dashboard', require('./routes/dashboard'))
 app.use('/api/upload', require('./routes/upload'))
+app.use('/api/ai', require('./routes/ai'))
+app.use('/api/chat', require('./routes/chat'))
+app.use('/api/admin/ai/kb', require('./routes/kb'))
+app.use('/api/admin/ai', require('./routes/aiAdmin'))
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -13,6 +13,7 @@ import Certificates from '@/components/sections/Certificates'
 import Contact from '@/components/sections/Contact'
 import PinnedScrollDeck from '@/components/animations/PinnedScrollDeck'
 import ScrollNavigation from '@/components/layout/ScrollNavigation'
+import ChatWidget from '@/components/ChatWidget'
 import { tracker } from '@/lib/tracking'
 
 export default function Home() {
@@ -81,6 +82,7 @@ export default function Home() {
       </main>
 
       <ScrollNavigation />
+      <ChatWidget />
     </>
   )
 }

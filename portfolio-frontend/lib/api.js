@@ -118,6 +118,36 @@ export const visitorsAPI = {
   getAll: () => api.get('/visitors'),
 }
 
+// Admin AI & Knowledge Base API
+export const aiAdminAPI = {
+  // Settings & Cache
+  getSettings: () => api.get('/admin/ai/settings'),
+  updateSettings: (data) => api.put('/admin/ai/settings', data),
+  getCacheStats: () => api.get('/admin/ai/cache/stats'),
+  clearCache: () => api.post('/admin/ai/cache/clear'),
+
+  // Test Chat & Chats Inspector
+  testChat: (data) => api.post('/admin/ai/test-chat', data, { timeout: 30000 }),
+  listChats: (params) => api.get('/admin/ai/chats', { params }),
+  getChatDetail: (sessionId) => api.get(`/admin/ai/chats/${sessionId}`),
+  updateChatStatus: (sessionId, status) => api.patch(`/admin/ai/chats/${sessionId}/status`, { status }),
+
+  // Knowledge Base
+  listSources: () => api.get('/admin/ai/kb/sources'),
+  getSourceChunks: (id) => api.get(`/admin/ai/kb/sources/${id}/chunks`),
+  uploadResume: (formData) => api.post('/admin/ai/kb/upload', formData, { timeout: 60000 }),
+  crawlUrl: (data) => api.post('/admin/ai/kb/crawl', data, { timeout: 60000 }),
+  addNote: (data) => api.post('/admin/ai/kb/note', data, { timeout: 30000 }),
+  reindexSource: (id) => api.post(`/admin/ai/kb/sources/${id}/reindex`, {}, { timeout: 60000 }),
+  deleteSource: (id) => api.delete(`/admin/ai/kb/sources/${id}`),
+}
+
+// Public Portfolio Chat API
+export const chatAPI = {
+  sendMessage: (data) => api.post('/chat', data, { timeout: 30000 }),
+  sendFeedback: (data) => api.post('/chat/feedback', data),
+}
+
 // Internships API
 export const internshipsAPI = {
   getAll: () => api.get('/internships'),

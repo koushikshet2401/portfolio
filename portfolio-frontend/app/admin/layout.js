@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
-import Sidebar from '@/components/admin/Sidebar'
+import { AdminUIProvider } from '@/components/admin/AdminContext'
+import AdminShell from '@/components/admin/AdminShell'
 import { authAPI } from '@/lib/api'
 import '../../styles/admin.css'
+import '../../styles/admin-tokens.css'
 
 export default function AdminLayout({ children }) {
   const router = useRouter()
@@ -98,9 +100,8 @@ export default function AdminLayout({ children }) {
   }
 
   return (
-    <div className="admin-layout">
-      <Sidebar />
-      <main className="admin-content">{children}</main>
-    </div>
+    <AdminUIProvider>
+      <AdminShell>{children}</AdminShell>
+    </AdminUIProvider>
   )
 }
