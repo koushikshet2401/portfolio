@@ -54,12 +54,12 @@ export default function AdminInternships() {
   return (
     <div className="admin-projects">
       <div className="page-header">
-        <h1>Manage Internships & Experiences</h1>
+        <h1>Manage Experience &amp; Internships</h1>
         <button 
           className="btn btn-primary" 
           onClick={() => setShowForm(true)}
         >
-          <i className="fas fa-plus"></i> Add New Internship
+          <i className="fas fa-plus"></i> Add Experience
         </button>
       </div>
 

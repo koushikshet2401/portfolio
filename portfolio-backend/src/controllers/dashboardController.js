@@ -53,10 +53,12 @@ exports.getDashboardStats = async (req, res) => {
   try {
     const range = req.query.range || '14d'
     const { startDate, todayStart, daysCount, tzString } = getDateRange(range)
+    const rangeVisitorMatch = range === 'all' ? {} : { lastVisit: { $gte: startDate } }
 
     // Parallel queries across collections for maximum performance
     const [
       totalUniqueVisitors,
+      rangeUniqueVisitors,
       todayUniqueVisitors,
       todayNewVisitors,
       pageViewsAgg,
@@ -76,8 +78,9 @@ exports.getDashboardStats = async (req, res) => {
       unreadFeedback,
       recentFeedback
     ] = await Promise.all([
-      // 1. Overall visitor counts
+      // 1. Overall & range visitor counts
       Visitor.countDocuments(),
+      Visitor.countDocuments(rangeVisitorMatch),
       Visitor.countDocuments({ lastVisit: { $gte: todayStart } }),
       Visitor.countDocuments({ firstVisit: { $gte: todayStart } }),
       Visitor.aggregate([
@@ -120,11 +123,13 @@ exports.getDashboardStats = async (req, res) => {
         { $sort: { _id: 1 } }
       ]),
 
-      // 3. Device & Browser demographics
+      // 3. Device & Browser demographics (filtered by selected range)
       Visitor.aggregate([
+        ...(range === 'all' ? [] : [{ $match: rangeVisitorMatch }]),
         { $group: { _id: '$device', count: { $sum: 1 } } }
       ]),
       Visitor.aggregate([
+        ...(range === 'all' ? [] : [{ $match: rangeVisitorMatch }]),
         { $group: { _id: '$browser', count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
@@ -132,16 +137,16 @@ exports.getDashboardStats = async (req, res) => {
       // 4. Most visited routes
       Visitor.aggregate([
         { $unwind: '$visits' },
-        { $match: { 'visits.timestamp': { $gte: startDate } } },
+        ...(range === 'all' ? [] : [{ $match: { 'visits.timestamp': { $gte: startDate } } }]),
         { $group: { _id: '$visits.page', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 6 }
       ]),
 
-      // 5. Recent visitors list (anonymous IDs, no fake names)
-      Visitor.find()
+      // 5. Recent visitors list (filtered by selected range, anonymous IDs)
+      Visitor.find(rangeVisitorMatch)
         .sort({ lastVisit: -1 })
-        .limit(10)
+        .limit(25)
         .select('visitorId totalVisits totalSessions firstVisit lastVisit device browser os referrer'),
 
       // 6. Project engagement aggregation (clicks and dwell time)
@@ -276,7 +281,7 @@ exports.getDashboardStats = async (req, res) => {
     projectAnalytics.sort((a, b) => (b.totalClicks * 10 + b.totalDwellSeconds) - (a.totalClicks * 10 + a.totalDwellSeconds))
 
     // Range Totals
-    const rangeUnique = dailyTraffic.reduce((acc, d) => acc + d.uniqueVisitors, 0)
+    const rangeUnique = rangeUniqueVisitors
     const rangeSessions = dailyTraffic.reduce((acc, d) => acc + d.sessions, 0)
     const rangePageViews = dailyTraffic.reduce((acc, d) => acc + d.pageViews, 0)
 
@@ -319,7 +324,7 @@ exports.getDashboardStats = async (req, res) => {
           dailyTraffic,
           deviceBreakdown: deviceAgg.map((d) => ({ device: d._id || 'Desktop', count: d.count })),
           browserBreakdown: browserAgg.map((b) => ({ browser: b._id || 'Other', count: b.count })),
-          topPages: topPagesAgg.map((p) => ({ page: p._id || '/', count: p.count })),
+          topPages: topPagesAgg.map((p) => ({ page: p._id || '/', count: p.count, views: p.count })),
           recentVisitors
         },
         projectAnalytics,

@@ -31,8 +31,50 @@ app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 app.use(cookieParser())
 
-// Serve uploaded static files
+// Serve uploaded static files from disk, with MongoDB fallback for ephemeral hosts
+const UploadedFile = require('./models/UploadedFile')
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')))
+app.get('/uploads/:filename', async (req, res, next) => {
+  try {
+    const filename = req.params.filename
+    let doc = await UploadedFile.findOne({ filename })
+
+    if (!doc && filename.toLowerCase().endsWith('.pdf')) {
+      // Fallback to latest uploaded PDF if an older ephemeral filename is requested
+      doc = await UploadedFile.findOne({ mimeType: 'application/pdf' }).sort({ createdAt: -1 })
+    }
+
+    if (doc && doc.data) {
+      res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream')
+      res.setHeader('Content-Disposition', `inline; filename="${doc.originalName || filename}"`)
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      return res.send(doc.data)
+    }
+
+    if (filename.toLowerCase().endsWith('.pdf')) {
+      const localFallbackPdf = path.join(
+        __dirname,
+        '../../portfolio-frontend/public/resume/Koushik_DS_CV.pdf'
+      )
+      if (require('fs').existsSync(localFallbackPdf)) {
+        res.setHeader('Content-Type', 'application/pdf')
+        res.setHeader('Content-Disposition', 'inline; filename="Koushik_Shet_Resume.pdf"')
+        return res.sendFile(localFallbackPdf)
+      }
+      const frontendOrigin = (
+        process.env.FRONTEND_PUBLIC_URL ||
+        req.get('origin') ||
+        process.env.FRONTEND_URL ||
+        'http://localhost:3000'
+      ).replace(/\/$/, '')
+      return res.redirect(`${frontendOrigin}/resume/Koushik_DS_CV.pdf`)
+    }
+
+    return next()
+  } catch (err) {
+    return next(err)
+  }
+})
 
 // Routes
 app.use('/api/auth', require('./routes/auth'))

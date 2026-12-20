@@ -4,6 +4,7 @@ const multer = require('multer')
 const path = require('path')
 const fs = require('fs')
 const { protect } = require('../middleware/auth')
+const UploadedFile = require('../models/UploadedFile')
 
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '../../uploads')
@@ -47,7 +48,7 @@ const upload = multer({
 // Upload route with error handling
 router.post('/', protect, (req, res) => {
   // Support both 'file' and 'image' field names
-  upload.any()(req, res, (err) => {
+  upload.any()(req, res, async (err) => {
     if (err) {
       return res.status(400).json({
         success: false,
@@ -60,13 +61,30 @@ router.post('/', protect, (req, res) => {
     if (!uploadedFile) {
       return res.status(400).json({
         success: false,
-        message: 'No file received by the server. Please select a valid image file.'
+        message: 'No file received by the server. Please select a valid image or PDF file.'
       })
     }
 
+    try {
+      const fileBuffer = fs.readFileSync(uploadedFile.path)
+      await UploadedFile.findOneAndUpdate(
+        { filename: uploadedFile.filename },
+        {
+          filename: uploadedFile.filename,
+          originalName: uploadedFile.originalname,
+          mimeType: uploadedFile.mimetype || 'application/octet-stream',
+          size: uploadedFile.size,
+          data: fileBuffer
+        },
+        { upsert: true, new: true }
+      )
+    } catch (dbErr) {
+      console.error('Warning: failed to persist upload in MongoDB:', dbErr.message)
+    }
+
     const relativeUrl = `/uploads/${uploadedFile.filename}`
-    const PORT = process.env.PORT || 5000
-    const fullUrl = `http://localhost:${PORT}${relativeUrl}`
+    const host = req.get('host')
+    const fullUrl = host ? `${req.protocol}://${host}${relativeUrl}` : relativeUrl
 
     res.json({
       success: true,

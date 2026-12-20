@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, Fragment } from 'react'
 import { chatAPI } from '@/lib/api'
+import { GlowingShadow } from '@/components/ui/glowing-shadow'
 
 const QUEUE_STORAGE_KEY = 'portfolio-chat-queue-v1'
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000
@@ -18,7 +19,7 @@ const WELCOME_MESSAGE = {
 const STARTER_PROMPTS = [
   'What projects has Koushik built?',
   'What is Koushik’s tech stack?',
-  'Tell me about his internships',
+  'Tell me about his experience',
 ]
 
 function KLogo({ size = 28, bgColor = '#0E0E0E', borderColor = '#2a2a2a' }) {
@@ -95,14 +96,15 @@ function renderInline(text, linkColor) {
         </code>
       )
     }
-    const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/)
+    const linkMatch = part.match(/^\[([^\]]+)\]\(((?:https?:\/\/|mailto:|tel:)[^)]+)\)$/)
     if (linkMatch) {
+      const isExternal = linkMatch[2].startsWith('http://') || linkMatch[2].startsWith('https://')
       return (
         <a
           key={i}
           href={linkMatch[2]}
-          target="_blank"
-          rel="noopener noreferrer"
+          target={isExternal ? '_blank' : undefined}
+          rel={isExternal ? 'noopener noreferrer' : undefined}
           style={{ color: linkColor, textDecoration: 'underline', fontWeight: 500 }}
         >
           {linkMatch[1]}
@@ -426,22 +428,18 @@ export default function ChatWidget() {
     >
       {/* Chat Window */}
       {isOpen && (
-        <div
+        <GlowingShadow
+          surface={palette.surface}
+          isLight={isLight}
+          borderRadius="16px"
+          borderWidth="2px"
           style={{
             position: 'fixed',
             bottom: isMobile ? '84px' : '94px',
             right: isMobile ? '12px' : '24px',
             width: windowWidth,
             height: windowHeight,
-            background: palette.surface,
             color: palette.text,
-            border: `1px solid ${palette.border}`,
-            borderRadius: '16px',
-            boxShadow: palette.shadow,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            transition: 'width 0.2s ease, height 0.2s ease',
           }}
         >
           {/* Header */}
@@ -758,7 +756,7 @@ export default function ChatWidget() {
               Send
             </button>
           </form>
-        </div>
+        </GlowingShadow>
       )}
 
       {/* First-visit Welcome Tooltip */}

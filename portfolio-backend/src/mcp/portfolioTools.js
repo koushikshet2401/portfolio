@@ -59,8 +59,15 @@ const handlers = {
     if (cached) return cached
 
     const profile = await Profile.findOne().lean()
-    setCachedToolData('profile:main', profile || {})
-    return profile || {}
+    const enriched = profile ? { ...profile } : {}
+    if (enriched.phone) {
+      const digits = String(enriched.phone).replace(/\D/g, '')
+      if (digits) {
+        enriched.whatsappUrl = `https://wa.me/${digits}`
+      }
+    }
+    setCachedToolData('profile:main', enriched)
+    return enriched
   },
 
   searchKnowledgeBase: async ({ query, topK = 5 }) => {

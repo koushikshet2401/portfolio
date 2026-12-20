@@ -61,6 +61,7 @@ export default function AdminDashboard() {
   const [dateRange, setDateRange] = useState('14d')
   const [chartMetric, setChartMetric] = useState('unique')
   const [selectedDay, setSelectedDay] = useState(null)
+  const [showVisitorsModal, setShowVisitorsModal] = useState(false)
 
   const loadStats = useCallback(
     async (range = dateRange) => {
@@ -156,35 +157,48 @@ export default function AdminDashboard() {
       label: 'Range Views',
       value: rangeViewsTotal,
       icon: Eye,
+      onClick: () => document.getElementById('traffic-trend')?.scrollIntoView({ behavior: 'smooth' }),
     },
     {
       label: 'Pages / Visit',
       value: stats?.summary?.avgPagesPerSession || '1.0',
       icon: Layers,
+      onClick: () => document.getElementById('top-pages')?.scrollIntoView({ behavior: 'smooth' }),
     },
     {
       label: 'Projects',
       value: stats?.projects?.total || 0,
       sub: `${stats?.projects?.featured || 0} featured`,
       icon: FolderKanban,
+      href: '/admin/projects',
     },
     {
       label: 'Unread Msgs',
       value: stats?.feedback?.unread || 0,
       sub: `${stats?.feedback?.total || 0} total`,
       icon: Mail,
+      href: '/admin/messages',
     },
     {
       label: 'Experience',
       value: stats?.internships?.total || 0,
       icon: Briefcase,
+      href: '/admin/internships',
     },
     {
       label: 'Certificates',
       value: stats?.certificates?.total || 0,
       icon: Award,
+      href: '/admin/certificates',
     },
   ]
+
+  const activeRangeLabel = DATE_RANGES.find((r) => r.id === dateRange)?.label || '14 days'
+  const displayedUniqueVisitors =
+    dateRange === 'all'
+      ? stats?.visitors?.totalUnique || 0
+      : stats?.summary?.rangeUnique ?? stats?.visitors?.totalUnique ?? 0
+  const recentVisitors = stats?.visitors?.recentVisitors || []
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
@@ -203,8 +217,21 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      {/* Hero Metric: Overall Unique Visitors */}
-      <section className="adm-card" aria-label="Overall unique visitors">
+      {/* Hero Metric: Unique Visitors (clickable to inspect visitor list) */}
+      <section
+        className="adm-card"
+        aria-label="Unique visitors"
+        role="button"
+        tabIndex={0}
+        onClick={() => setShowVisitorsModal(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setShowVisitorsModal(true)
+          }
+        }}
+        style={{ cursor: 'pointer', transition: 'border-color 150ms ease' }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <div style={{ minWidth: 0 }}>
             <div
@@ -221,20 +248,33 @@ export default function AdminDashboard() {
               }}
             >
               <Users size={14} strokeWidth={1.5} />
-              <span>Unique Visitors</span>
+              <span>Unique Visitors ({activeRangeLabel})</span>
             </div>
             <div
               className="adm-mono"
               style={{ fontSize: '2.1rem', fontWeight: 700, lineHeight: 1.05, letterSpacing: '-0.03em' }}
             >
-              {(stats?.visitors?.totalUnique || 0).toLocaleString()}
+              {displayedUniqueVisitors.toLocaleString()}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--adm-muted)', marginTop: '8px' }}>
-              Today:{' '}
-              <span className="adm-mono" style={{ color: 'var(--adm-text)', fontWeight: 600 }}>
-                {stats?.visitors?.todayUnique || 0}
-              </span>{' '}
-              ({stats?.visitors?.todayNew || 0} new · {stats?.visitors?.todayReturning || 0} returning)
+            <div style={{ fontSize: '0.8rem', color: 'var(--adm-muted)', marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+              <span>
+                Today:{' '}
+                <span className="adm-mono" style={{ color: 'var(--adm-text)', fontWeight: 600 }}>
+                  {stats?.visitors?.todayUnique || 0}
+                </span>{' '}
+                ({stats?.visitors?.todayNew || 0} new · {stats?.visitors?.todayReturning || 0} returning)
+              </span>
+              {dateRange !== 'all' && (
+                <span>
+                  · All-time:{' '}
+                  <span className="adm-mono" style={{ color: 'var(--adm-text)', fontWeight: 600 }}>
+                    {(stats?.visitors?.totalUnique || 0).toLocaleString()}
+                  </span>
+                </span>
+              )}
+              <span style={{ color: 'var(--adm-accent)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                View visitors <ChevronRight size={13} strokeWidth={2} />
+              </span>
             </div>
           </div>
 
@@ -242,7 +282,7 @@ export default function AdminDashboard() {
         </div>
       </section>
 
-      {/* 2-Column Stat Grid */}
+      {/* 2-Column Stat Grid (every box clickable) */}
       <section aria-label="Key metrics">
         <div
           style={{
@@ -253,8 +293,8 @@ export default function AdminDashboard() {
         >
           {statItems.map((item) => {
             const Icon = item.icon
-            return (
-              <div key={item.label} className="adm-card" style={{ padding: '14px' }}>
+            const cardInner = (
+              <>
                 <div
                   style={{
                     display: 'flex',
@@ -278,14 +318,51 @@ export default function AdminDashboard() {
                     {item.sub}
                   </div>
                 )}
-              </div>
+              </>
+            )
+
+            if (item.href) {
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="adm-card"
+                  style={{
+                    padding: '14px',
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    display: 'block',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {cardInner}
+                </Link>
+              )
+            }
+
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="adm-card"
+                style={{
+                  padding: '14px',
+                  textAlign: 'left',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  width: '100%',
+                }}
+              >
+                {cardInner}
+              </button>
             )
           })}
         </div>
       </section>
 
       {/* Responsive Traffic Chart (Tap to inspect) */}
-      <section className="adm-card" aria-label="Traffic trend">
+      <section id="traffic-trend" className="adm-card" aria-label="Traffic trend">
         <div
           style={{
             display: 'flex',
@@ -363,9 +440,10 @@ export default function AdminDashboard() {
               gap: '4px',
               height: '140px',
               paddingTop: '8px',
+              overflowX: trafficData.length > 20 ? 'auto' : 'visible',
             }}
           >
-            {trafficData.slice(-14).map((d, idx) => {
+            {trafficData.map((d, idx) => {
               const val = getMetricValue(d)
               const pct = Math.max(6, Math.round((val / maxTrafficVal) * 100))
               const isSelected = selectedDay?.date === d.date
@@ -415,7 +493,7 @@ export default function AdminDashboard() {
           gap: '12px',
         }}
       >
-        <section className="adm-card">
+        <section id="top-pages" className="adm-card">
           <h2 className="adm-section-label">Top Pages</h2>
           {(stats?.visitors?.topPages || []).length === 0 ? (
             <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No page views yet.</p>
@@ -444,7 +522,7 @@ export default function AdminDashboard() {
                     {p.page || '/'}
                   </span>
                   <span className="adm-mono" style={{ fontSize: '0.82rem', color: 'var(--adm-muted)', flexShrink: 0 }}>
-                    {p.views}
+                    {p.views ?? p.count ?? 0}
                   </span>
                 </div>
               ))}
@@ -452,7 +530,7 @@ export default function AdminDashboard() {
           )}
         </section>
 
-        <section className="adm-card">
+        <section id="top-pages" className="adm-card">
           <h2 className="adm-section-label">Devices</h2>
           {(stats?.visitors?.deviceBreakdown || []).length === 0 ? (
             <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--adm-muted)' }}>No device data yet.</p>
@@ -563,6 +641,104 @@ export default function AdminDashboard() {
           </div>
         )}
       </section>
+
+      {/* Visitor Activity Modal */}
+      {showVisitorsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Recent Visitors"
+          onClick={() => setShowVisitorsModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.65)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            className="adm-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 'min(640px, 100%)',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
+                  Recent Visitors ({activeRangeLabel})
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-muted)' }}>
+                  Showing {recentVisitors.length} latest visitors in this range
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVisitorsModal(false)}
+                className="adm-icon-btn"
+                aria-label="Close visitor details"
+                style={{ fontSize: '1.1rem', fontWeight: 700 }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {recentVisitors.length === 0 ? (
+                <p style={{ margin: '12px 0', fontSize: '0.85rem', color: 'var(--adm-muted)' }}>
+                  No visitors recorded in this range.
+                </p>
+              ) : (
+                recentVisitors.map((v) => (
+                  <div
+                    key={v._id || v.visitorId}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--adm-bg)',
+                      border: '1px solid var(--adm-border)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                        {v.anonymousLabel} ·{' '}
+                        <span style={{ color: 'var(--adm-muted)', fontWeight: 500 }}>
+                          {v.device} · {v.browser} ({v.os})
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--adm-muted)', marginTop: '2px' }}>
+                        Source: {v.referrer}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', fontSize: '0.76rem' }}>
+                      <div className="adm-mono" style={{ fontWeight: 600, color: 'var(--adm-accent)' }}>
+                        {v.totalVisits} visits · {v.totalSessions} sessions
+                      </div>
+                      <div style={{ color: 'var(--adm-muted)' }}>
+                        {v.lastVisit ? new Date(v.lastVisit).toLocaleString() : ''}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

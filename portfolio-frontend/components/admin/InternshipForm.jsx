@@ -61,7 +61,7 @@ export default function InternshipForm({ internship, onClose }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>{internship ? 'Edit Internship' : 'Add New Internship'}</h2>
+          <h2>{internship ? 'Edit Experience' : 'Add Experience'}</h2>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
 
@@ -73,7 +73,7 @@ export default function InternshipForm({ internship, onClose }) {
                 type="text"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g. Web Developer Intern"
+                placeholder="e.g. Web & AI Developer (Full-Time)"
                 required
               />
             </div>
@@ -83,7 +83,7 @@ export default function InternshipForm({ internship, onClose }) {
                 type="text"
                 value={formData.company}
                 onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                placeholder="e.g. Sash Info Services"
+                placeholder="e.g. Ehsan Enterprises"
                 required
               />
             </div>

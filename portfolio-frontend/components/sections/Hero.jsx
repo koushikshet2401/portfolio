@@ -13,11 +13,25 @@ export default function Hero() {
     let isMounted = true
     profileAPI
       .get()
-      .then((res) => {
+      .then(async (res) => {
         if (!isMounted) return
         const storedResume = res.data?.data?.resumeUrl
         if (storedResume && storedResume.trim()) {
-          setResumeUrl(resolveAssetUrl(storedResume.trim()))
+          const resolved = resolveAssetUrl(storedResume.trim())
+          // Verify external/uploaded resume is reachable; otherwise keep local fallback PDF
+          if (resolved.startsWith('/uploads/') || resolved.includes('/uploads/')) {
+            try {
+              const check = await fetch(resolved, { method: 'HEAD' })
+              if (!check.ok) {
+                return
+              }
+            } catch {
+              return
+            }
+          }
+          if (isMounted) {
+            setResumeUrl(resolved)
+          }
         }
       })
       .catch((err) => {
@@ -95,7 +109,7 @@ export default function Hero() {
             {/* Status line */}
             <div className="hero-status-line">
               <span className="prompt">&gt;</span>
-              <span>Currently: AI Intern @ Sash Info Services &nbsp;·&nbsp; RAG · Python · Node.js</span>
+              <span>Currently: Web &amp; AI Developer @ Ehsan Enterprises &nbsp;·&nbsp; Next.js · RAG · PostgreSQL</span>
             </div>
 
             {/* Terminal */}
