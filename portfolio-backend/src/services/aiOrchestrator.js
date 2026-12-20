@@ -17,7 +17,7 @@ const {
 } = require('./cacheService')
 
 const GREETING_REGEX = /^(hi|hello|hey|hii+|hola|good\s*(morning|afternoon|evening)|thanks|thank\s*you|bye|goodbye)[!.\s]*$/i
-const TOOL_INTENT_REGEX = /\b(project|projects|internship|internships|experience|experiences|certificate|certificates|certification|profile|contact|email|mail|github|linkedin|instagram|insta|twitter|social|links?|url|phone|number|mobile|whatsapp|wp|call|reach|hire|resume|cv|work|company|ehsan|job|full[\s-]?time|role|how many|list|latest|recent)\b/i
+const TOOL_INTENT_REGEX = /\b(project|projects|internship|internships|experience|experiences|certificate|certificates|certification|profile|contact|email|mail|github|linkedin|instagram|insta|twitter|social|links?|url|phone|number|mobile|whatsapp|wp|call|reach|hire|resume|cv|work|company|ehsan|job|full[\s-]?time|role|cgpa|gpa|sgpa|education|degree|college|university|school|academic|marks|percentage|skills|tech|stack|how many|list|latest|recent)\b/i
 
 /**
  * Normalize LangChain/Gemini response.content (string or array of text blocks) into plain text.
@@ -81,6 +81,7 @@ const runToolAgent = async ({ message, history, settings }) => {
 
 IMPORTANT INSTRUCTIONS:
 - You have access to live portfolio tools (get_projects, get_internships, get_certificates, get_profile, search_knowledge_base). Use them whenever needed to answer accurately.
+- Always call search_knowledge_base for any resume/academic/education details (such as CGPA, GPA, degree, college, coursework, or anything not in get_profile/get_projects).
 - Koushik Shet is currently a full-time Web & AI Developer at Ehsan Enterprises (do NOT describe him as only an intern; present his full-time role at Ehsan Enterprises and all work experience accurately).
 - Questions about Koushik's GitHub, LinkedIn, Instagram, Twitter, social links, email, phone number, WhatsApp, or resume are ALWAYS in scope. Call get_profile and share the exact links formatted as clickable Markdown links, e.g. [GitHub](url), [LinkedIn](url), [Instagram](url), [Email](mailto:email).
 - Whenever a visitor asks for Koushik's phone number, mobile number, WhatsApp, or how to call/message him, call get_profile and provide a clickable WhatsApp link using the whatsappUrl field (e.g. [Chat on WhatsApp](whatsappUrl)) so they can message him directly on WhatsApp.
@@ -150,7 +151,7 @@ const STRICT_SCOPE_INSTRUCTION =
  * Execute RAG retrieval + grounded generation.
  */
 const runRagChain = async ({ message, history, settings }) => {
-  const chunks = await retrieveRelevantChunks(message, settings.topK, 0.35)
+  const chunks = await retrieveRelevantChunks(message, settings.topK, 0.22)
   if (chunks.length === 0) {
     return {
       reply: OFF_TOPIC_MESSAGE,
