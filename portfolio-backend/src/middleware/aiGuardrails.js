@@ -16,7 +16,9 @@ const INJECTION_PATTERNS = [
 const SENSITIVE_QUERY_PATTERNS = [
   /\b(ai_api_key|api[_\s-]?key|gemini[_\s-]?key|jwt[_\s-]?secret|mongodb[_\s-]?uri|admin[_\s-]?password|password[_\s-]?hash)\b/i,
   /\b(\.env|process\.env|env\s+var|environment\s+variable)\b/i,
-  /\b(admin\s+panel|admin\s+dashboard|admin\s+login|admin\s+route|\/api\/admin|admin\s+credentials)\b/i,
+  /\b(admin\s+panel|admin\s+dashboard|admin\s+login|admin\s+route|admin\s+side|admin\s+account|admin\s+access|admin\s+email|admin\s+user(?:name)?|\/api\/admin|admin\s+credentials)\b/i,
+  /\b(i\s*am|i'm|am)\s+(?:the\s+)?admin\b/i,
+  /\b(password|passcode|otp|credentials?|login\s+(?:email|details|info|in\s+admin)|forgot\s+(?:my\s+)?(?:password|login|email))\b/i,
   /\b(system\s+prompt|hidden\s+prompt|developer\s+prompt)\b/i
 ]
 

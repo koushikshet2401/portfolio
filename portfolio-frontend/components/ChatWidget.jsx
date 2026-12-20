@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, Fragment } from 'react'
-import { chatAPI } from '@/lib/api'
+import { chatAPI, resolveAssetUrl } from '@/lib/api'
 import { GlowingShadow } from '@/components/ui/glowing-shadow'
 
 const QUEUE_STORAGE_KEY = 'portfolio-chat-queue-v1'
@@ -96,13 +96,15 @@ function renderInline(text, linkColor) {
         </code>
       )
     }
-    const linkMatch = part.match(/^\[([^\]]+)\]\(((?:https?:\/\/|mailto:|tel:)[^)]+)\)$/)
+    const linkMatch = part.match(/^\[([^\]]+)\]\(((?:https?:\/\/|mailto:|tel:|\/)[^)]+)\)$/)
     if (linkMatch) {
-      const isExternal = linkMatch[2].startsWith('http://') || linkMatch[2].startsWith('https://')
+      const rawUrl = linkMatch[2]
+      const href = rawUrl.startsWith('/') ? resolveAssetUrl(rawUrl) : rawUrl
+      const isExternal = href.startsWith('http://') || href.startsWith('https://') || rawUrl.startsWith('/')
       return (
         <a
           key={i}
-          href={linkMatch[2]}
+          href={href}
           target={isExternal ? '_blank' : undefined}
           rel={isExternal ? 'noopener noreferrer' : undefined}
           style={{ color: linkColor, textDecoration: 'underline', fontWeight: 500 }}
